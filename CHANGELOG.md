@@ -10,6 +10,49 @@ Alle Versionen von LD-Machine-Viewer, die neueste oben. Die Versionsnummer folgt
 Die laufende Version steht in der Oberfläche oben neben dem Namen und im Tab Konfiguration.
 Dort ist auch dieses Protokoll zu sehen.
 
+## [1.38.0] – 2026-12-02
+
+### Neu
+- **Lohnfertigung (neue Seite):** Ein Lohnauftrag sammelt die NLC-Positionen von … bis, z. B.
+  Auftrag 6012 von Hinteregger mit den Positionen 6496 bis 6538. Lohnprogramme heißen wie die
+  eigenen, nur mit der vierstelligen NLC-Position (`26-6496-01-01`). Jedes Programm, dessen Nummer
+  im Bereich liegt, zählt automatisch zum Lohnauftrag, auch wenn es erst später läuft.
+  - Anlegen mit Auftragsnummer, Kunde, Bezeichnung, Bereich und Bemerkung; später bearbeiten,
+    abschließen oder löschen. Löschen entfernt nur die Klammer, die Positionen bleiben.
+  - Die Bereiche zweier Lohnaufträge dürfen sich nicht überschneiden.
+  - Liste: je Lohnauftrag gelaufene Positionen, Laufzeit, Stopps, fertige Teile, Zeitraum,
+    Maschinen und ob gerade eine Position läuft.
+  - Klick auf einen Lohnauftrag: Summen oben, darunter eine Zeile je Position mit Laufzeit, Anteil,
+    Stopps, fertigen Teilen, Ø je Teil, Läufen und letztem Lauf. Wahlweise nur gelaufene
+    Positionen, sortiert nach Position, Laufzeit oder letztem Lauf. Klick auf eine Position öffnet
+    das Artikel-Fenster.
+  - **Spannung 1 und 2:** Jede Position hat zwei Spannungen, jede zählt 50 % zum Fortschritt.
+    Spannung 1 zählt automatisch, sobald ein Programm `…-01-…` der Position lief. Spannung 2 läuft
+    als Mehrfachspannung (mehrere NLC-Positionen auf einer Palette, ein Programm) und wird je
+    Position von Hand abgehakt: per Schalter in der Spalte „Sp. 2“ oder für mehrere Positionen über
+    die Felder im Block „Spannung 2 · Mehrfachspannung“ → „Sp. 2 gelaufen“ (auch „zurücknehmen“).
+    Lief doch ein Programm `…-02-…` mit der Nummer der Position, zählt Spannung 2 automatisch.
+    Spalten Sp. 1, Sp. 2 und Fortschritt je Position, Status „Sp. 1 gelaufen“ bzw. „fertig“, Kachel
+    und Listenspalte „Fortschritt“.
+  - **Paletten der Mehrfachspannung:** Das Programm der Spannung 2 trägt die Nummer einer Position
+    (`26-6496-02-01` für 6496, 6497, 6499 …). Im Block „Spannung 2 · Mehrfachspannung“ bis zu
+    **10 Einzelpositionen** eintragen, Lücken erlaubt, und „Als Palette“ klicken (oder Enter).
+    Nach 4 Ziffern springt die Eingabe ins nächste Feld; mehrere Nummern aus Excel einfügen verteilt
+    sie auf die Felder. Dann wird die Laufzeit des Programms gleichmäßig auf die Positionen der
+    Palette verteilt (bei 4 Positionen je ¼), jede bekommt die fertigen Teile der Palette, Ø je
+    Teil = Spannung 1 + Anteil am Palettendurchgang, und Spannung 2 zählt für alle automatisch,
+    sobald das Programm lief. Die Summe des Lohnauftrags bleibt gleich. Paletten stehen als Chips
+    im Block (z. B. „6496–6497, 6499“ mit Laufzeit, Anteil je Position, Durchgängen; ✕ löst sie
+    auf), dazu die Spalte „Palette“. Keine Position auf zwei Paletten.
+  - **Kalkulation:** Beim Anlegen oder Bearbeiten die kalkulierten Stunden eintragen (z. B. 80 oder
+    12,5; leer = ohne). Der Lohnauftrag zeigt dann zwei Balken: **Zeit verbraucht** (Laufzeit von
+    den kalkulierten Stunden, über 100 % rot verlängert) und **Auftrag gelaufen** (Fortschritt aus
+    Spannung 1 und 2). Dazu die Hochrechnung bei gleichem Tempo, die Ø-Zeit je fertige Position
+    kalkuliert und gelaufen, und das Urteil „über Kalkulation“, „im Plan“ (±5 %) oder
+    „unter Kalkulation“. Die Liste der Lohnaufträge hat dafür die Spalte Kalkulation mit Balken.
+  - Datenbank-Schema 22 (Tabellen `contract_orders`, `contract_pallets`, `contract_pallet_positions` und
+    `contract_setup_marks`).
+
 ## [1.37.0] – 2026-10-21
 
 ### Neu

@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -247,6 +247,33 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS ix_tasks_milestone ON tasks(milestone_id, position);
 CREATE INDEX IF NOT EXISTS ix_tasks_article ON tasks(article_key);
+CREATE TABLE IF NOT EXISTS contract_orders (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    number     TEXT NOT NULL UNIQUE,
+    customer   TEXT NOT NULL DEFAULT '',
+    title      TEXT NOT NULL DEFAULT '',
+    first_pos  INTEGER NOT NULL,
+    last_pos   INTEGER NOT NULL,
+    planned_h  REAL,
+    note       TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL DEFAULT 'open',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contract_pallets (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contract_pallet_positions (
+    order_key TEXT PRIMARY KEY,
+    pallet_id INTEGER NOT NULL REFERENCES contract_pallets(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS contract_setup_marks (
+    order_key TEXT NOT NULL,
+    setup     INTEGER NOT NULL,
+    done_at   REAL NOT NULL,
+    PRIMARY KEY (order_key, setup)
+);
 """
 
 _END = "COALESCE(i.ended_at, i.last_seen)"
@@ -394,6 +421,24 @@ class Database:
         columns = {row["name"] for row in self._con.execute("PRAGMA table_info(article_changes)")}
         if "setup" not in columns:
             self._con.execute("ALTER TABLE article_changes ADD COLUMN setup INTEGER")
+        # v21 → v22: Lohnaufträge (Tabellen contract_orders, contract_pallets, contract_pallet_positions und
+        # contract_setup_marks über SCHEMA). Ein Entwicklungsstand hatte Paletten als Bereich von … bis
+        # (Spalten first_pos/last_pos): in einzelne Positionen umbauen.
+        columns = {row["name"] for row in self._con.execute("PRAGMA table_info(contract_pallets)")}
+        if "first_pos" in columns:
+            old = self._con.execute("SELECT id, first_pos, last_pos, created_at FROM contract_pallets").fetchall()
+            self._con.execute("DROP TABLE contract_pallets")
+            self._con.execute("CREATE TABLE contract_pallets (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at REAL NOT NULL)")
+            for row in old:
+                self._con.execute("INSERT INTO contract_pallets(id, created_at) VALUES (?, ?)", (row["id"], row["created_at"]))
+                self._con.executemany(
+                    "INSERT OR IGNORE INTO contract_pallet_positions(order_key, pallet_id) VALUES (?, ?)",
+                    [(str(n), row["id"]) for n in range(row["first_pos"], row["last_pos"] + 1)],
+                )
+        # kalkulierte Stunden
+        columns = {row["name"] for row in self._con.execute("PRAGMA table_info(contract_orders)")}
+        if "planned_h" not in columns:  # Entwicklungsstand ohne die Spalte
+            self._con.execute("ALTER TABLE contract_orders ADD COLUMN planned_h REAL")
         self.set_meta("schema_version", str(SCHEMA_VERSION))
 
     def _merge_orders(self, pattern: str) -> None:
@@ -1540,3 +1585,85 @@ class Database:
 
     def delete_change_image(self, image_id: int) -> None:
         self._execute("DELETE FROM change_images WHERE id = ?", (image_id,))
+
+    # --- Lohnaufträge: Auftrag des Kunden, der die NLC-Positionen first_pos … last_pos sammelt -----
+
+    _CONTRACT_COLUMNS = "id, number, customer, title, first_pos, last_pos, planned_h, note, status, created_at, updated_at"
+
+    def contract_orders(self) -> list[dict[str, Any]]:
+        return self._query(f"SELECT {self._CONTRACT_COLUMNS} FROM contract_orders ORDER BY created_at DESC, id DESC")
+
+    def contract_order(self, contract_id: int) -> dict[str, Any] | None:
+        rows = self._query(f"SELECT {self._CONTRACT_COLUMNS} FROM contract_orders WHERE id = ?", (contract_id,))
+        return rows[0] if rows else None
+
+    def add_contract_order(self, fields: dict[str, Any], t: float) -> int:
+        return int(self._execute(
+            "INSERT INTO contract_orders(number, customer, title, first_pos, last_pos, planned_h, note, status, created_at, "
+            "updated_at) VALUES (:number, :customer, :title, :first_pos, :last_pos, :planned_h, :note, :status, :t, :t)",
+            {**fields, "t": t},
+        ).lastrowid)
+
+    def update_contract_order(self, contract_id: int, fields: dict[str, Any], t: float) -> None:
+        self._execute(
+            "UPDATE contract_orders SET number = :number, customer = :customer, title = :title, first_pos = :first_pos, "
+            "last_pos = :last_pos, planned_h = :planned_h, note = :note, status = :status, updated_at = :t WHERE id = :id",
+            {**fields, "t": t, "id": contract_id},
+        )
+
+    def delete_contract_order(self, contract_id: int) -> None:
+        self._execute("DELETE FROM contract_orders WHERE id = ?", (contract_id,))
+
+    def setup_marks(self, setup: int) -> dict[str, float]:
+        """Von Hand als gelaufen markierte Spannung je Position (Auftragsschlüssel → Zeitpunkt)."""
+        rows = self._query("SELECT order_key, done_at FROM contract_setup_marks WHERE setup = ?", (setup,))
+        return {r["order_key"]: r["done_at"] for r in rows}
+
+    def set_setup_marks(self, keys: list[str], setup: int, done: bool, t: float) -> None:
+        with self.transaction():
+            for key in keys:
+                if done:
+                    self._execute(
+                        "INSERT OR IGNORE INTO contract_setup_marks(order_key, setup, done_at) VALUES (?, ?, ?)",
+                        (key, setup, t),
+                    )
+                else:
+                    self._execute("DELETE FROM contract_setup_marks WHERE order_key = ? AND setup = ?", (key, setup))
+
+    # Paletten der Mehrfachspannung: einzelne Positionen laufen in Spannung 2 zusammen (eine Position
+    # liegt auf höchstens einer Palette)
+    def contract_pallets(self) -> list[dict[str, Any]]:
+        """Paletten mit ihren Positionen (aufsteigend), sortiert nach der ersten Position."""
+        pallets = {r["id"]: {**r, "positions": []} for r in self._query("SELECT id, created_at FROM contract_pallets")}
+        for r in self._query("SELECT order_key, pallet_id FROM contract_pallet_positions"):
+            if r["pallet_id"] in pallets:
+                pallets[r["pallet_id"]]["positions"].append(r["order_key"])
+        for p in pallets.values():
+            p["positions"].sort(key=lambda k: (len(k), k))
+        return sorted((p for p in pallets.values() if p["positions"]), key=lambda p: (len(p["positions"][0]), p["positions"][0]))
+
+    def add_contract_pallet(self, keys: list[str], t: float) -> int:
+        with self.transaction():
+            pallet_id = int(self._execute("INSERT INTO contract_pallets(created_at) VALUES (?)", (t,)).lastrowid)
+            self._con.executemany(
+                "INSERT INTO contract_pallet_positions(order_key, pallet_id) VALUES (?, ?)", [(k, pallet_id) for k in keys]
+            )
+        return pallet_id
+
+    def delete_contract_pallet(self, pallet_id: int) -> bool:
+        with self.transaction():
+            self._execute("DELETE FROM contract_pallet_positions WHERE pallet_id = ?", (pallet_id,))
+            return self._execute("DELETE FROM contract_pallets WHERE id = ?", (pallet_id,)).rowcount > 0
+
+    def program_state_totals(self, keys: list[str], states: tuple[str, ...]) -> list[dict[str, Any]]:
+        """Laufzeit je Auftrag, Programm, Maschine und Zustand (nur Programmläufe) für ``keys``."""
+        if not keys:
+            return []
+        key_marks, state_marks = ", ".join("?" * len(keys)), ", ".join("?" * len(states))
+        return self._query(
+            f"SELECT i.order_key, i.program, i.machine_id, i.state, SUM({_END} - i.started_at) AS seconds, "
+            f"MIN(i.started_at) AS first, MAX({_END}) AS last FROM state_intervals i "
+            f"WHERE i.order_key IN ({key_marks}) AND i.run_id IS NOT NULL AND i.state IN ({state_marks}) "
+            "GROUP BY i.order_key, i.program, i.machine_id, i.state",
+            (*keys, *states),
+        )

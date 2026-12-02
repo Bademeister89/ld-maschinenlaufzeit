@@ -24,7 +24,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import BUILD, __version__, api, articles, articles_api, config_api, orders, orders_api, planning_api, tools_api
+from . import BUILD, __version__, api, articles, articles_api, config_api, contracts_api, orders, orders_api, planning_api, tools_api
 from .adapters.base import MachineAdapter
 from .adapters.lsv2_adapter import Lsv2Adapter
 from .adapters.sim_adapter import SimAdapter, SimulatedMachine
@@ -166,6 +166,7 @@ def create_app(settings: Settings | None = None, run_collectors: bool = True) ->
     app.include_router(config_api.router)
     app.include_router(orders_api.router)
     app.include_router(articles_api.router)
+    app.include_router(contracts_api.router)
     app.include_router(planning_api.router)
     app.include_router(tools_api.router)
 

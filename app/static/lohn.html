@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lohnfertigung</title>
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1a1a19">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner wide">
+      <div class="brand"><img class="brand-icon" src="icons/icon.svg" alt="" width="24" height="24">LD-Machine-Viewer</div>
+      <nav class="nav" aria-label="Seiten">
+        <a href="./">Live</a>
+        <a href="auswertung.html">Auswertung</a>
+        <a href="artikel.html">Artikel</a>
+        <a href="lohn.html" aria-current="page">Lohnfertigung</a>
+        <a href="planung.html">Planung</a>
+        <a href="werkzeuge.html">Werkzeugauswertung</a>
+        <a href="konfiguration.html">Konfiguration</a>
+      </nav>
+      <div class="topbar-status">
+        <span id="sim" class="sim-badge" hidden>Simulation – keine echten Maschinendaten</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wide">
+    <div id="banner" class="banner error" hidden></div>
+
+    <div class="card filters" role="group" aria-label="Filter">
+      <div class="segmented" id="status" role="group" aria-label="Status">
+        <button type="button" data-status="open">Offen</button>
+        <button type="button" data-status="closed">Abgeschlossen</button>
+        <button type="button" data-status="all">Alle</button>
+      </div>
+      <span class="spacer"></span>
+      <span class="muted" id="count"></span>
+      <button type="button" class="btn primary" id="add">+ Lohnauftrag anlegen</button>
+    </div>
+
+    <section class="section card">
+      <div class="section-head">
+        <h2>Lohnaufträge</h2>
+        <p class="muted">Ein Lohnauftrag sammelt die NLC-Positionen von … bis (vierstellig, z. B. 6496 bis 6538).
+          Jedes Programm, dessen Nummer im Bereich liegt (26-6496-01-01), zählt automatisch dazu – auch wenn es
+          erst später läuft. Fortschritt je Position: Spannung 1 = 50 % (automatisch mit dem Programm …-01-…),
+          Spannung 2 = 50 % (Mehrfachspannung). Positionen einer Palette einmal „Als Palette“ zusammenfassen: Dann
+          zählt das Programm 26-6496-02-01 für alle, seine Laufzeit wird gleichmäßig verteilt. Klick auf eine Zeile zeigt
+          die Laufzeit je Position.</p>
+      </div>
+      <div id="contracts"></div>
+    </section>
+
+    <section class="section card" id="detail" hidden></section>
+  </main>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form" novalidate>
+      <header><h2 id="editor-title">Lohnauftrag anlegen</h2></header>
+      <div class="form-body">
+        <div class="form-row two">
+          <label class="form-field">Auftragsnummer *
+            <input type="text" id="e-number" maxlength="20" autocomplete="off" placeholder="z. B. 6012" required>
+          </label>
+          <label class="form-field">Kunde
+            <input type="text" id="e-customer" maxlength="80" autocomplete="off" placeholder="z. B. Hinteregger">
+          </label>
+        </div>
+        <label class="form-field">Bezeichnung
+          <input type="text" id="e-title" maxlength="120" autocomplete="off" placeholder="z. B. Einsätze AS">
+        </label>
+        <div class="form-row two">
+          <label class="form-field">NLC-Position von *
+            <input type="text" id="e-first" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="6496" required>
+          </label>
+          <label class="form-field">bis *
+            <input type="text" id="e-last" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="6538" required>
+          </label>
+        </div>
+        <span class="field-hint">Alle Programme 26-6496-… bis 26-6538-… gehören zu diesem Lohnauftrag. Die Bereiche zweier
+          Lohnaufträge dürfen sich nicht überschneiden.</span>
+        <label class="form-field">Kalkulierte Stunden
+          <input type="text" id="e-planned" maxlength="10" inputmode="decimal" autocomplete="off" placeholder="z. B. 80 oder 12,5">
+          <span class="field-hint">Maschinenzeit für den ganzen Lohnauftrag. Damit zeigt der Auftrag, wie viel der Zeit verbraucht
+            ist und wie viel der Positionen schon gelaufen sind. Leer = ohne Kalkulation.</span>
+        </label>
+        <label class="form-field">Bemerkung
+          <input type="text" id="e-note" maxlength="500" autocomplete="off" placeholder="z. B. Liefertermin 11.12.26">
+        </label>
+        <label class="lohn-check" id="e-closed-wrap" hidden><input type="checkbox" id="e-closed"> abgeschlossen</label>
+        <div id="e-error" class="form-error" role="alert" hidden></div>
+      </div>
+      <footer>
+        <button type="button" class="btn danger" id="e-delete" hidden>Lohnauftrag löschen</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="e-cancel">Abbrechen</button>
+        <button type="submit" class="btn primary" id="e-save">Anlegen</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script type="module" src="lohn.js"></script>
+</body>
+</html>

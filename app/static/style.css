@@ -1576,3 +1576,63 @@ dialog.changes-dialog { width: min(760px, calc(100vw - 32px)); }
   .art-table td.art-select-cell::before { content: "Export"; }
 }
 .task-order-title { color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* --- Lohnfertigung ------------------------------------------------------------ */
+
+.lohn-tools { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 16px 0 8px; }
+.lohn-check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+.lohn-note { margin: 8px 0 0; font-size: 13px; }
+.lohn-positions tfoot td { font-weight: 700; border-top: 2px solid var(--border); border-bottom: 0; }
+.lohn-positions tr.lohn-idle td { color: var(--muted); }
+.lohn-share { width: 120px; min-width: 80px; }
+.lohn-bar { display: block; height: 8px; min-width: 2px; border-radius: 4px; background: var(--accent); }
+#detail .kpi-tiles { margin-top: 4px; }
+.lohn-meter { display: flex; width: 100%; min-width: 80px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+.lohn-meter-fill { display: block; height: 100%; background: var(--accent); }
+.lohn-meter-over { display: block; height: 100%; background: var(--st-error); }
+.lohn-meter.lohn-progress .lohn-meter-fill { background: var(--st-running); }
+.lohn-meter.lohn-over .lohn-meter-fill { background: var(--st-stopped); }
+.lohn-plan { display: grid; gap: 10px; margin-top: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.lohn-plan .lohn-meter { background: var(--surface); }
+.lohn-plan-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lohn-plan-row { display: grid; grid-template-columns: 130px minmax(120px, 1fr) minmax(200px, auto); align-items: center; gap: 12px; }
+.lohn-plan-label { font-size: 13px; color: var(--ink-2); }
+.lohn-plan-value { font-variant-numeric: tabular-nums; font-size: 14px; }
+.lohn-plan .lohn-note { margin: 0; }
+.lohn-verdict { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--surface); color: var(--ink-2); border: 1px solid var(--border); }
+.lohn-verdict.lohn-over { color: var(--critical-text); border-color: var(--st-error); }
+.lohn-verdict.lohn-on, .lohn-verdict.lohn-under { color: var(--st-running); border-color: var(--st-running); }
+.lohn-plan-cell { display: grid; gap: 3px; min-width: 130px; }
+@media (max-width: 640px) {
+  .lohn-plan-row { grid-template-columns: 1fr; gap: 4px; }
+}
+td.c, th.c { text-align: center; }
+.lohn-switch { display: inline-flex; padding: 4px; cursor: pointer; }
+.lohn-switch input { width: 18px; height: 18px; cursor: pointer; }
+.lohn-switch input:disabled { cursor: default; }
+.lohn-progress-cell { display: grid; grid-template-columns: 70px auto; align-items: center; gap: 8px; }
+.lohn-progress-cell .lohn-meter { min-width: 0; }
+.lohn-progress-pct { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.order-status.lohn-done { background: var(--st-running); color: #fff; }
+.lohn-tools .spacer { flex: 1; }
+.lohn-bulk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lohn-bulk input { width: 70px; }
+.lohn-bulk .form-msg { margin: 0; }
+.lohn-pallets { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.lohn-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-2); }
+.lohn-chip.ran { border-color: var(--st-running); }
+.lohn-chip strong { color: var(--ink); font-weight: 650; }
+.lohn-chip-x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 6px; border-radius: 999px; }
+.lohn-chip-x:hover { color: var(--critical-text); background: var(--surface); }
+.lohn-pallet-cell { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.lohn-s2 { display: grid; gap: 10px; margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.lohn-s2-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.lohn-s2-head .muted { font-size: 12.5px; }
+.lohn-s2-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lohn-s2-fields { display: grid; grid-template-columns: repeat(10, 64px); gap: 6px; }
+.lohn-s2-fields input { width: 64px; padding-left: 6px; padding-right: 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.lohn-s2 .lohn-pallets { margin: 0; }
+.lohn-s2 .form-msg { margin: 0; }
+@media (max-width: 900px) {
+  .lohn-s2-fields { grid-template-columns: repeat(5, 64px); }
+}
