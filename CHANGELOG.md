@@ -10,6 +10,13 @@ Alle Versionen von LD-Machine-Viewer, die neueste oben. Die Versionsnummer folgt
 Die laufende Version steht in der Oberfläche oben neben dem Namen und im Tab Konfiguration.
 Dort ist auch dieses Protokoll zu sehen.
 
+## [1.38.1] – 2026-12-03
+
+### Geändert
+- **Lohnfertigung:** Die Kachel „Teile fertig“ oben im Lohnauftrag ist aufgeteilt in
+  „Sp. 1 fertig“ und „Sp. 2 fertig“, jeweils mit „… von … Losteilen fertig“. So ist auf einen
+  Blick zu sehen, wie viele Losteile des Auftrags in welcher Spannung fertig sind.
+
 ## [1.38.0] – 2026-12-02
 
 ### Neu

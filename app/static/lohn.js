@@ -576,7 +576,8 @@ function renderDetail() {
       tile("Laufzeit gesamt", fmtHours(t.running_s), detail.plan ? `kalkuliert ${fmtH(detail.plan.planned_s)}` : fmtDuration(t.running_s)),
       tile("Gestoppt / Fehler", fmtHours(t.stopped_s), "innerhalb der Läufe"),
       tile("Fortschritt", pct(t.progress), `Sp. 1: ${t.setup1_done} · Sp. 2: ${t.setup2_done} von ${t.positions} · ${t.positions_done} fertig`),
-      tile("Teile fertig", String(t.parts), `${t.runs} Läufe`),
+      tile("Sp. 1 fertig", String(t.setup1_done), `${t.setup1_done} von ${t.positions} Losteilen fertig`),
+      tile("Sp. 2 fertig", String(t.setup2_done), `${t.setup2_done} von ${t.positions} Losteilen fertig`),
       tile(
         "Zeitraum",
         t.first_activity ? fmtDate(t.first_activity) : "—",
