@@ -239,21 +239,46 @@ def _effective(
     return eff
 
 
-def progress(key: str, row: dict[str, Any] | None, marks: dict[str, float]) -> dict[str, Any]:
+def progress(
+    key: str, row: dict[str, Any] | None, marks: dict[str, float], live: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Fortschritt einer Position: Spannung 1 und 2 je 50 %. ``setup2_auto``: ein Programm der
-    Spannung 2 lief – der Position selbst oder ihrer Palette (dann zählt sie ohne Markierung)."""
+    Spannung 2 lief – der Position selbst oder ihrer Palette (dann zählt sie ohne Markierung).
+    ``live``: Das Programm der Spannung 2 (der Position oder ihrer Palette) läuft gerade; dann ist
+    Spannung 2 noch nicht fertig, sondern zählt mit dem Fortschritt des Programms wie in der
+    Live-Ansicht (``setup2_live``, 0 bis 1). Eine Markierung von Hand gilt weiter als gelaufen."""
     setups = set(row["setups"]) if row else set()
     setup1 = 1 in setups
-    auto = MULTI_SETUP in setups
     manual = key in marks
+    running = None if manual or not live else max((a.get("progress") or 0.0) for a in live)
+    auto = MULTI_SETUP in setups and running is None
     setup2 = auto or manual
+    share2 = 1.0 if setup2 else (running or 0.0)
     return {
         "setup1": setup1,
         "setup2": setup2,
         "setup2_auto": auto,
+        "setup2_live": running,
         "setup2_marked_at": marks.get(key),
-        "progress": SETUP_SHARE * setup1 + SETUP_SHARE * setup2,
+        "progress": SETUP_SHARE * setup1 + SETUP_SHARE * share2,
     }
+
+
+def live_setup2(
+    keys: list[str], pallets: list[dict[str, Any]], active: dict[str, list[dict[str, Any]]] | None
+) -> dict[str, list[dict[str, Any]]]:
+    """Positionen, deren Spannung 2 gerade läuft: das Programm ``…-02-…`` der Position selbst oder
+    eines Mitglieds ihrer Palette (dann läuft sie für alle Positionen der Palette)."""
+    running = {k: [a for a in (active or {}).get(k, []) if _is_setup2(a.get("program"))] for k in keys}
+    running = {k: v for k, v in running.items() if v}
+    for pallet in pallets:
+        members = pallet_members(pallet)
+        entries = [a for k in members for a in (active or {}).get(k, []) if _is_setup2(a.get("program"))]
+        if entries:
+            for k in members:
+                if k in keys:
+                    running[k] = entries
+    return running
 
 
 def _totals(rows: list[dict[str, Any]], total: int, steps: list[dict[str, Any]]) -> dict[str, Any]:
@@ -279,11 +304,13 @@ def _totals(rows: list[dict[str, Any]], total: int, steps: list[dict[str, Any]])
 
 def _evaluate(
     db: Database, keys: list[str], order_rows: dict[str, dict[str, Any]], pallets: list[dict[str, Any]],
-    marks: dict[str, float],
+    marks: dict[str, float], live: dict[str, list[dict[str, Any]]] | None = None,
 ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    """Zahlen je Position (mit Paletten umverteilt), Fortschritt je Position und Summen des Auftrags."""
+    """Zahlen je Position (mit Paletten umverteilt), Fortschritt je Position und Summen des Auftrags.
+    ``live``: Positionen, deren Spannung 2 gerade läuft (``live_setup2``)."""
     eff = _effective(db, keys, order_rows, pallets)
-    steps = [progress(k, eff[k], marks) for k in keys]
+    live = live or {}
+    steps = [progress(k, eff[k], marks, live.get(k)) for k in keys]
     return eff, steps, _totals([eff[k] for k in keys], len(keys), steps)
 
 
@@ -332,7 +359,7 @@ def list_contracts(db: Database, active: dict[str, list[dict[str, Any]]] | None 
     result = []
     for contract in contracts:
         keys = positions(contract)
-        _, _, totals = _evaluate(db, keys, order_rows, pallets, marks)
+        _, _, totals = _evaluate(db, keys, order_rows, pallets, marks, live_setup2(keys, pallets, active))
         result.append({
             **contract,
             "totals": totals,
@@ -366,7 +393,8 @@ def detail(
     wanted = set(keys)
     order_rows = {o["key"]: o for o in orders.list_orders(db) if o["key"] in wanted and o["kind"] == "order"}
     pallets = [p for p in db.contract_pallets() if any(k in wanted for k in pallet_members(p))]
-    eff, steps, totals = _evaluate(db, keys, order_rows, pallets, db.setup_marks(MULTI_SETUP))
+    live = live_setup2(keys, pallets, active)
+    eff, steps, totals = _evaluate(db, keys, order_rows, pallets, db.setup_marks(MULTI_SETUP), live)
     infos = {k: orders.order_detail(db, k, tz) for k, o in order_rows.items() if _ran(o)}
     # Ø-Zeit der Spannung 2 je Palette (ein Durchgang der ganzen Palette), verteilt auf ihre Positionen
     cycles: dict[int, tuple[float, bool]] = {}
@@ -387,7 +415,8 @@ def detail(
             "programs": order["programs"] if order else 0,
             "part_run_s": None,
             "part_complete": False,
-            "active": active.get(key, []),
+            # läuft die Palette, läuft die Position mit (Programm steht bei der Position mit der Nummer)
+            "active": active.get(key) or live.get(key, []),
             **step,
         }
         if e["pallet"] is not None:
@@ -404,9 +433,11 @@ def detail(
     for p in pallets:
         info = next((eff[k]["pallet"] for k in pallet_members(p) if k in eff and eff[k]["pallet"]), None) or {}
         cycle_s, cycle_ok = cycles[p["id"]]
+        running = next((live[k] for k in pallet_members(p) if k in live), None)
         pallet_rows.append({
             **p, **info, "label": pallet_label(pallet_members(p)), "size": len(pallet_members(p)),
             "cycle_s": cycle_s if cycle_ok else None,
+            "live": running[0] if running else None,  # läuft gerade: Maschine, Zustand, Fortschritt
         })
     return {"contract": contract, "totals": totals, "plan": plan(contract, totals), "positions": rows, "pallets": pallet_rows}
 

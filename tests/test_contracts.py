@@ -277,6 +277,46 @@ def test_pallet_can_be_edited_and_take_positions_from_another(client):
     assert client.put(f"/api/contracts/{other}/pallets/{a['id']}", json={"positions": ["6600", "6601"]}).status_code == 404
 
 
+def test_running_pallet_shows_all_positions_running_with_live_progress(client):
+    from app import contracts
+    from app.orders_api import live_progress
+
+    col = client.app.state.ctx.collectors["m1"]
+    ctx = client.app.state.ctx
+    cid = client.post("/api/contracts", json={**HINTEREGGER, "first_pos": "6496", "last_pos": "6499"}).json()["id"]
+    t = run_part(col, 1000, "TNC:/LOHN/26-6496-01-01.H", 600)
+    t = run_part(col, t + 10, "TNC:/LOHN/26-6497-01-01.H", 600)
+    client.post(f"/api/contracts/{cid}/pallets", json={"positions": ["6496", "6497", "6498"]})
+    client.put(f"/api/contracts/{cid}/setup2", json={"positions": ["6498"], "done": True})  # von Hand: bleibt gelaufen
+    feed(col, (t + 10, snap("IDLE", "TNC:/LOHN/26-6496-02-01.H")), (t + 20, snap("STARTED", "TNC:/LOHN/26-6496-02-01.H")),
+         (t + 320, snap("STARTED", "TNC:/LOHN/26-6496-02-01.H")))
+
+    d = client.get(f"/api/contracts/{cid}").json()
+    pos = {p["key"]: p for p in d["positions"]}
+    # Palette läuft: alle drei Positionen laufen mit, Spannung 2 noch nicht fertig
+    assert [bool(pos[k]["active"]) for k in ("6496", "6497", "6498", "6499")] == [True, True, True, False]
+    assert pos["6497"]["active"][0]["program"] == "26-6496-02-01"
+    assert [pos[k]["setup2"] for k in ("6496", "6497", "6498")] == [False, False, True]
+    assert [pos[k]["setup2_live"] for k in ("6496", "6497", "6498")] == [0.0, 0.0, None]
+    assert [pos[k]["progress"] for k in ("6496", "6497", "6498", "6499")] == [0.5, 0.5, 0.5, 0.0]
+    assert d["totals"]["positions_done"] == 0 and d["totals"]["setup2_done"] == 1
+    [pallet] = d["pallets"]
+    assert pallet["live"]["machine"] == "DMU 70" and pallet["live"]["state"] == "RUNNING"
+
+    # Fortschritt des Programms wie in der Live-Ansicht: Prognose, sonst Satz ÷ Satzanzahl
+    assert live_progress({"forecast": {"progress": 0.4}, "blocks": {"line": 9, "total": 10}}) == 0.4
+    assert live_progress({"forecast": None, "blocks": {"line": 3, "total": 10}}) == 0.3
+    assert live_progress({"forecast": None, "blocks": {"line": 3, "total": None}}) is None
+    active = {"6496": [{"machine": "DMU 70", "state": "RUNNING", "program": "26-6496-02-01", "progress": 0.4}]}
+    pos = {p["key"]: p for p in contracts.detail(ctx.db, cid, ctx.tz, active)["positions"]}
+    assert [pos[k]["progress"] for k in ("6496", "6497")] == pytest.approx([0.7, 0.7])
+
+    # Palette fertig gelaufen: Spannung 2 für alle gelaufen
+    feed(col, (t + 620, snap("FINISHED", "TNC:/LOHN/26-6496-02-01.H")))
+    pos = {p["key"]: p for p in client.get(f"/api/contracts/{cid}").json()["positions"]}
+    assert [(pos[k]["setup2"], pos[k]["setup2_live"], pos[k]["progress"]) for k in ("6496", "6497")] == [(True, None, 1.0)] * 2
+
+
 def test_pallets_kept_as_range_become_single_positions(tmp_path):
     import sqlite3
 

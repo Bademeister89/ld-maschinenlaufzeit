@@ -10,6 +10,17 @@ Alle Versionen von LD-Machine-Viewer, die neueste oben. Die Versionsnummer folgt
 Die laufende Version steht in der Oberfläche oben neben dem Namen und im Tab Konfiguration.
 Dort ist auch dieses Protokoll zu sehen.
 
+## [1.39.1] – 2026-12-04
+
+### Behoben
+- **Lohnfertigung:** Läuft das Programm der Spannung 2 einer Palette (z. B. `26-6502-02-01` für
+  die Palette 6502–6511), stehen jetzt alle Losteile der Palette auf „Läuft“ mit Maschine und
+  Fortschritt des Programms, genau wie in der Live-Ansicht (z. B. „DMU 70 · 46 %“). Bisher galten
+  sie schon während des Laufs als fertig. Der Fortschritt der Position zählt Spannung 2 anteilig
+  mit (Sp. 1 gelaufen und Programm bei 46 % = 73 %); fertig sind sie erst, wenn das Programm
+  durchgelaufen ist. Auch die Palette oben zeigt „läuft auf DMU 70 · 46 %“. Eine von Hand gesetzte
+  Markierung „Sp. 2 gelaufen“ bleibt gelaufen.
+
 ## [1.39.0] – 2026-12-04
 
 ### Neu

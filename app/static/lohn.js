@@ -260,7 +260,15 @@ const SORTS = {
 function positionStatus(p) {
   if (p.active?.length) {
     const [a] = p.active;
-    return el("span", { class: "art-status", title: `${a.machine}: ${a.program}` }, stateBadge(a.state), el("span", { class: "art-sub", text: a.machine }));
+    // Spannung 2 läuft (auch als Palette): Fortschritt des Programms wie in der Live-Ansicht
+    const done = p.setup2_live ?? a.progress;
+    return el(
+      "span",
+      { class: "art-status", title: `${a.machine}: ${a.program}${done != null ? `
+Programm zu ${pct(done)} gelaufen` : ""}` },
+      stateBadge(a.state),
+      el("span", { class: "art-sub", text: done != null ? `${a.machine} · ${pct(done)}` : a.machine }),
+    );
   }
   if (p.progress >= 1) return el("span", { class: "order-status lohn-done", text: "fertig" });
   if (p.setup1) return el("span", { class: "order-status open", text: "Sp. 1 gelaufen" });
@@ -289,7 +297,10 @@ async function markSetup2(body, done) {
 function setup2Switch(p) {
   const box = el("input", { type: "checkbox", "aria-label": `Spannung 2 von ${p.key} gelaufen` });
   box.checked = p.setup2;
-  if (p.setup2_auto) {
+  if (p.setup2_live != null) {
+    box.disabled = true;
+    box.title = `Spannung 2 läuft gerade${p.pallet ? ` (Palette ${p.pallet.label})` : ""}: ${pct(p.setup2_live)} des Programms`;
+  } else if (p.setup2_auto) {
     box.disabled = true;
     box.title = p.pallet?.ran
       ? `Palette ${p.pallet.label} ist gelaufen (${p.pallet.programs.join(", ")})`
@@ -464,9 +475,11 @@ function palletList(d, onEdit) {
           showError(err);
         }
       });
-      const text = p.ran
-        ? `${fmtDuration(p.running_s)} · je Position ${fmtDuration(p.share_running_s)} · ${p.parts} Durchgänge`
-        : "Sp. 2 noch nicht gelaufen";
+      const text = p.live
+        ? `läuft auf ${p.live.machine}${p.live.progress != null ? ` · ${pct(p.live.progress)}` : ""}`
+        : p.ran
+          ? `${fmtDuration(p.running_s)} · je Position ${fmtDuration(p.share_running_s)} · ${p.parts} Durchgänge`
+          : "Sp. 2 noch nicht gelaufen";
       const info = p.ran ? `Programm: ${p.programs.join(", ")}${p.cycle_s ? `\nØ ${fmtDuration(p.cycle_s)} je Durchgang` : ""}` : `Läuft ein Programm …-02-… einer dieser Positionen, zählt es für alle ${p.size}.`;
       const chip = el(
         "span",

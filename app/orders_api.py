@@ -35,6 +35,16 @@ def _ctx(request: Request) -> AppContext:
     return request.app.state.ctx
 
 
+def live_progress(live: dict[str, Any]) -> float | None:
+    """Fortschritt des laufenden Programms wie in der Live-Ansicht: Prognose, sonst Satz ÷ Satzanzahl."""
+    forecast, blocks = live.get("forecast"), live.get("blocks")
+    if forecast and forecast.get("progress") is not None:
+        return float(forecast["progress"])
+    if blocks and blocks.get("total"):
+        return min(blocks["line"] / blocks["total"], 1.0)
+    return None
+
+
 def active_orders(ctx: AppContext) -> dict[str, list[dict[str, Any]]]:
     """Welche Aufträge laufen gerade auf welcher Maschine (live)?"""
     active: dict[str, list[dict[str, Any]]] = {}
@@ -49,6 +59,7 @@ def active_orders(ctx: AppContext) -> dict[str, list[dict[str, Any]]]:
                     "state": live["state"],
                     "program": order["name"],
                     "forecast": live.get("forecast"),
+                    "progress": live_progress(live),
                 }
             )
     return active
