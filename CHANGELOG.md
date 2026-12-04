@@ -10,6 +10,21 @@ Alle Versionen von LD-Machine-Viewer, die neueste oben. Die Versionsnummer folgt
 Die laufende Version steht in der Oberfläche oben neben dem Namen und im Tab Konfiguration.
 Dort ist auch dieses Protokoll zu sehen.
 
+## [1.39.0] – 2026-12-04
+
+### Neu
+- **Lohnfertigung:** Statt des Hakens „nur angefangene Positionen“ gibt es über der
+  Positionstabelle ein Auswahlfeld „Anzeigen“ mit „alle Positionen“, „nur angefangene“,
+  „nur nicht angefangene“ und „nur fertige“, jeweils mit der Anzahl in Klammern.
+  „Angefangen“ heißt: schon gelaufen (Sp. 1 oder Sp. 2), aber noch nicht fertig.
+- **Lohnfertigung:** Paletten der Spannung 2 lassen sich bearbeiten. Ein Klick auf eine Palette
+  in der Liste „Paletten (Spannung 2)“ trägt ihre Positionen in die Felder ein; dort Losteile
+  tauschen, dazunehmen oder herausnehmen und „Palette speichern“ (oder Enter), „Abbrechen“ (oder
+  Esc) lässt sie wie sie war. Liegt eine eingetragene Position schon auf einer anderen Palette,
+  fragt die Seite nach und holt sie von dort herüber; bleibt dort weniger als 2 Positionen, wird
+  die andere Palette aufgelöst. Zwei Losteile zwischen zwei vollen Paletten tauschen: erst in der
+  einen Palette das Losteil der anderen eintragen, dann in der anderen das frei gewordene.
+
 ## [1.38.1] – 2026-12-03
 
 ### Geändert

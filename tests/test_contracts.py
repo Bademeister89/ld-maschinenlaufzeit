@@ -237,6 +237,46 @@ def test_pallet_spreads_the_multi_setup_program_over_its_positions(client):
     assert pos["6496"]["running_s"] == pytest.approx(1800) and [p["label"] for p in d["pallets"]] == ["6498, 6500"]
 
 
+def test_pallet_can_be_edited_and_take_positions_from_another(client):
+    col = client.app.state.ctx.collectors["m1"]
+    cid = client.post("/api/contracts", json={**HINTEREGGER, "first_pos": "6496", "last_pos": "6505"}).json()["id"]
+    run_part(col, 1000, "TNC:/LOHN/26-6496-02-01.H", 1200)
+    a = client.post(f"/api/contracts/{cid}/pallets", json={"positions": ["6496", "6497", "6498"]}).json()
+    b = client.post(f"/api/contracts/{cid}/pallets", json={"positions": ["6500", "6501", "6502"]}).json()
+    url = f"/api/contracts/{cid}/pallets"
+
+    def pallets():
+        return {p["id"]: p["positions"] for p in client.get(f"/api/contracts/{cid}").json()["pallets"]}
+
+    # Losteil tauschen: 6498 heraus, 6499 hinein; Laufzeit der Spannung 2 neu verteilt
+    r = client.put(f"{url}/{a['id']}", json={"positions": ["6496", "6497", "6499"]})
+    assert r.status_code == 200, r.text
+    assert (r.json()["label"], r.json()["moved"], r.json()["dissolved"]) == ("6496–6497, 6499", [], [])
+    assert pallets() == {a["id"]: ["6496", "6497", "6499"], b["id"]: ["6500", "6501", "6502"]}
+    pos = {p["key"]: p for p in client.get(f"/api/contracts/{cid}").json()["positions"]}
+    assert [pos[k]["running_s"] for k in ("6496", "6497", "6498", "6499")] == pytest.approx([400, 400, 0, 400])
+
+    # Position einer anderen Palette nur mit move herüberholen
+    r = client.put(f"{url}/{a['id']}", json={"positions": ["6496", "6497", "6499", "6500"]})
+    assert r.status_code == 400 and "6500" in r.json()["detail"]
+    r = client.put(f"{url}/{a['id']}", json={"positions": ["6496", "6497", "6499", "6500"], "move": True})
+    assert (r.json()["moved"], r.json()["dissolved"]) == (["6500"], [])
+    assert pallets() == {a["id"]: ["6496", "6497", "6499", "6500"], b["id"]: ["6501", "6502"]}
+
+    # bleibt auf der anderen Palette weniger als 2, wird sie aufgelöst
+    r = client.put(f"{url}/{a['id']}", json={"positions": ["6496", "6497", "6499", "6500", "6501"], "move": True})
+    assert r.json()["dissolved"] == ["6501–6502"]
+    assert pallets() == {a["id"]: ["6496", "6497", "6499", "6500", "6501"]}
+
+    # gleiche Regeln wie beim Anlegen; unbekannte Palette oder Auftrag: 404
+    for bad in (["6496"], ["6496", "6506"], [str(n) for n in range(6496, 6507)], "6496,6497"):
+        assert client.put(f"{url}/{a['id']}", json={"positions": bad, "move": True}).status_code == 400, bad
+    assert client.put(f"{url}/{b['id']}", json={"positions": ["6502", "6503"]}).status_code == 404
+    assert client.put(f"/api/contracts/999/pallets/{a['id']}", json={"positions": ["6502", "6503"]}).status_code == 404
+    other = client.post("/api/contracts", json={**HINTEREGGER, "number": "6013", "first_pos": "6600", "last_pos": "6610"}).json()["id"]
+    assert client.put(f"/api/contracts/{other}/pallets/{a['id']}", json={"positions": ["6600", "6601"]}).status_code == 404
+
+
 def test_pallets_kept_as_range_become_single_positions(tmp_path):
     import sqlite3
 

@@ -1650,6 +1650,23 @@ class Database:
             )
         return pallet_id
 
+    def update_contract_pallet(self, pallet_id: int, keys: list[str], others: dict[int, list[str]]) -> None:
+        """Positionen der Palette ersetzen; ``others``: andere Paletten mit ihren verbleibenden Positionen
+        (Positionen herübergeholt). Bleiben dort weniger als 2, wird die andere Palette aufgelöst."""
+        with self.transaction():
+            for other_id, rest in others.items():
+                self._execute("DELETE FROM contract_pallet_positions WHERE pallet_id = ?", (other_id,))
+                if len(rest) < 2:
+                    self._execute("DELETE FROM contract_pallets WHERE id = ?", (other_id,))
+                else:
+                    self._con.executemany(
+                        "INSERT INTO contract_pallet_positions(order_key, pallet_id) VALUES (?, ?)", [(k, other_id) for k in rest]
+                    )
+            self._execute("DELETE FROM contract_pallet_positions WHERE pallet_id = ?", (pallet_id,))
+            self._con.executemany(
+                "INSERT INTO contract_pallet_positions(order_key, pallet_id) VALUES (?, ?)", [(k, pallet_id) for k in keys]
+            )
+
     def delete_contract_pallet(self, pallet_id: int) -> bool:
         with self.transaction():
             self._execute("DELETE FROM contract_pallet_positions WHERE pallet_id = ?", (pallet_id,))

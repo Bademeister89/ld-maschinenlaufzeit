@@ -102,6 +102,21 @@ def add_pallet(request: Request, contract_id: int, payload: dict[str, Any] = Bod
     return pallet
 
 
+@router.put("/{contract_id}/pallets/{pallet_id}")
+def update_pallet(request: Request, contract_id: int, pallet_id: int, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Positionen einer Palette ändern: ``{"positions": [...], "move": true}`` holt Positionen von
+    anderen Paletten herüber (ohne ``move`` ist das ein Fehler)."""
+    ctx = _ctx(request)
+    try:
+        pallet = contracts.update_pallet(ctx.db, contract_id, pallet_id, payload.get("positions"), bool(payload.get("move")))
+    except contracts.ContractError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if pallet is None:
+        raise HTTPException(404, "Unbekannte Palette")
+    log.info("Palette %s geändert%s", pallet["label"], f", herübergeholt: {', '.join(pallet['moved'])}" if pallet["moved"] else "")
+    return pallet
+
+
 @router.delete("/{contract_id}/pallets/{pallet_id}", status_code=204)
 def delete_pallet(request: Request, contract_id: int, pallet_id: int) -> Response:
     ctx = _ctx(request)

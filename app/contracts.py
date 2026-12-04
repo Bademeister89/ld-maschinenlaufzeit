@@ -448,12 +448,8 @@ def _positions(values: Any) -> list[str]:
     return sorted(keys, key=int)
 
 
-def add_pallet(db: Database, contract_id: int, values: Any, now: float | None = None) -> dict[str, Any] | None:
-    """Palette der Mehrfachspannung anlegen: Diese Positionen (auch mit Lücken, z. B. 6496, 6497, 6499)
-    laufen in Spannung 2 zusammen. Nur Positionen des Lohnauftrags, keine Position auf zwei Paletten."""
-    contract = db.contract_order(contract_id)
-    if contract is None:
-        return None
+def _pallet_keys(contract: dict[str, Any], values: Any) -> list[str]:
+    """Positionen einer Palette prüfen: 2 bis 10, alle aus dem Lohnauftrag."""
     keys = _positions(values)
     if len(keys) < 2:
         raise ContractError("Eine Palette braucht mindestens 2 Positionen, z. B. 6496 und 6497.")
@@ -465,22 +461,67 @@ def add_pallet(db: Database, contract_id: int, values: Any, now: float | None = 
             f"Position {', '.join(outside)} gehört nicht zum Lohnauftrag {contract['number']} "
             f"({contract['first_pos']} bis {contract['last_pos']})."
         )
-    for other in db.contract_pallets():
-        taken = [k for k in keys if k in other["positions"]]
-        if taken:
-            raise ContractError(
-                f"Position {', '.join(taken)} liegt schon auf der Palette {pallet_label(other['positions'])}."
-            )
+    return keys
+
+
+def _taken(db: Database, keys: list[str], skip: int | None = None) -> list[tuple[dict[str, Any], list[str]]]:
+    """Andere Paletten (ohne ``skip``), auf denen schon Positionen aus ``keys`` liegen."""
+    return [
+        (other, taken)
+        for other in db.contract_pallets()
+        if other["id"] != skip and (taken := [k for k in keys if k in other["positions"]])
+    ]
+
+
+def _taken_error(other: dict[str, Any], taken: list[str]) -> ContractError:
+    return ContractError(f"Position {', '.join(taken)} liegt schon auf der Palette {pallet_label(other['positions'])}.")
+
+
+def add_pallet(db: Database, contract_id: int, values: Any, now: float | None = None) -> dict[str, Any] | None:
+    """Palette der Mehrfachspannung anlegen: Diese Positionen (auch mit Lücken, z. B. 6496, 6497, 6499)
+    laufen in Spannung 2 zusammen. Nur Positionen des Lohnauftrags, keine Position auf zwei Paletten."""
+    contract = db.contract_order(contract_id)
+    if contract is None:
+        return None
+    keys = _pallet_keys(contract, values)
+    for other, taken in _taken(db, keys):
+        raise _taken_error(other, taken)
     pallet_id = db.add_contract_pallet(keys, time.time() if now is None else now)
     return {"id": pallet_id, "positions": keys, "label": pallet_label(keys)}
+
+
+def _contract_pallet(db: Database, contract: dict[str, Any], pallet_id: int) -> dict[str, Any] | None:
+    pallet = next((p for p in db.contract_pallets() if p["id"] == pallet_id), None)
+    if pallet is None or not any(contract["first_pos"] <= int(k) <= contract["last_pos"] for k in pallet["positions"]):
+        return None
+    return pallet
+
+
+def update_pallet(db: Database, contract_id: int, pallet_id: int, values: Any, move: bool = False) -> dict[str, Any] | None:
+    """Positionen einer Palette ändern (Losteile tauschen, dazunehmen, herausnehmen). Liegt eine Position
+    schon auf einer anderen Palette, wird sie nur mit ``move`` von dort herübergeholt; bleibt die andere
+    Palette dabei mit weniger als 2 Positionen zurück, wird sie aufgelöst."""
+    contract = db.contract_order(contract_id)
+    if contract is None or _contract_pallet(db, contract, pallet_id) is None:
+        return None
+    keys = _pallet_keys(contract, values)
+    taken = _taken(db, keys, skip=pallet_id)
+    if taken and not move:
+        raise _taken_error(*taken[0])
+    others = {other["id"]: [k for k in other["positions"] if k not in keys] for other, _ in taken}
+    db.update_contract_pallet(pallet_id, keys, others)
+    return {
+        "id": pallet_id,
+        "positions": keys,
+        "label": pallet_label(keys),
+        "moved": [k for _, t in taken for k in t],
+        "dissolved": [pallet_label(o["positions"]) for o, _ in taken if len(others[o["id"]]) < 2],
+    }
 
 
 def delete_pallet(db: Database, contract_id: int, pallet_id: int) -> bool:
     """Palette auflösen (nur eine des Lohnauftrags); die Laufzeit bleibt dann bei der Position mit dem Programm."""
     contract = db.contract_order(contract_id)
-    pallet = next((p for p in db.contract_pallets() if p["id"] == pallet_id), None)
-    if contract is None or pallet is None:
-        return False
-    if not any(contract["first_pos"] <= int(k) <= contract["last_pos"] for k in pallet["positions"]):
+    if contract is None or _contract_pallet(db, contract, pallet_id) is None:
         return False
     return db.delete_contract_pallet(pallet_id)

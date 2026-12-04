@@ -11,7 +11,7 @@ const REFRESH_MS = 60000;
 const KEY = "ldm-lohn-filter";
 
 const PALLET_FIELDS = 10; // Einzelpositionen je Palette (Mehrfachspannung)
-const state = { status: loadStatus(), selected: null, onlyRun: false, sort: "key", draft: Array(PALLET_FIELDS).fill("") };
+const state = { status: loadStatus(), selected: null, show: "all", sort: "key", draft: Array(PALLET_FIELDS).fill(""), editPallet: null };
 let contracts = [];
 let detail = null;
 let editing = null; // Lohnauftrag im Bearbeiten-Fenster (null = neu)
@@ -214,7 +214,10 @@ async function loadList() {
 // --- Ein Lohnauftrag: Laufzeit je Position --------------------------------------------------------
 
 async function select(id, scroll = true) {
-  if (state.selected !== id) state.draft = Array(PALLET_FIELDS).fill(""); // anderer Lohnauftrag: Felder leer
+  if (state.selected !== id) {
+    state.draft = Array(PALLET_FIELDS).fill(""); // anderer Lohnauftrag: Felder leer
+    state.editPallet = null;
+  }
   state.selected = id;
   const url = new URL(location.href);
   url.searchParams.set("id", id);
@@ -266,6 +269,15 @@ function positionStatus(p) {
 }
 
 const started = (p) => p.ran || p.progress > 0;
+const finished = (p) => p.progress >= 1;
+
+// Auswahl „Anzeigen“ über der Positionstabelle: angefangen = gelaufen, aber noch nicht fertig.
+const SHOWS = {
+  all: { label: "alle Positionen", test: () => true },
+  started: { label: "nur angefangene", test: (p) => started(p) && !finished(p) },
+  idle: { label: "nur nicht angefangene", test: (p) => !started(p) },
+  done: { label: "nur fertige", test: finished },
+};
 
 /** Spannung 2 (Mehrfachspannung) von Hand: ``body`` = {positions: […]} oder {first, last}. */
 async function markSetup2(body, done) {
@@ -303,6 +315,8 @@ function setup2Switch(p) {
  *  zusammenfassen oder Spannung 2 von Hand markieren bzw. zurücknehmen; darunter die Paletten.
  *  Die Eingaben stehen in ``state.draft``, damit das Neuladen alle 60 s sie nicht löscht. */
 function palletTool(d) {
+  const editing = d.pallets?.find((p) => p.id === state.editPallet) ?? null;
+  if (!editing) state.editPallet = null; // Palette inzwischen aufgelöst
   const msg = el("span", { class: "form-msg error", role: "alert" });
   const fields = state.draft.map((value, i) => {
     const input = el("input", {
@@ -332,13 +346,19 @@ function palletTool(d) {
     });
     input.addEventListener("keydown", (e) => {
       if (e.key === "Backspace" && !input.value && i > 0) fields[i - 1].focus();
-      if (e.key === "Enter") run("pallet");
+      if (e.key === "Enter") run(editing ? "save" : "pallet");
+      if (e.key === "Escape" && editing) stopEditing();
     });
     return input;
   });
   const keys = () => state.draft.map((v) => v.trim()).filter(Boolean);
   const clear = () => {
     state.draft = Array(PALLET_FIELDS).fill("");
+    state.editPallet = null;
+  };
+  const stopEditing = () => {
+    clear();
+    renderDetail();
   };
   async function run(action) {
     msg.textContent = "";
@@ -347,6 +367,12 @@ function palletTool(d) {
       if (!positions.length) throw new Error("Bitte die Positionen der Palette eintragen, z. B. 6496, 6497, 6499.");
       if (action === "pallet") {
         await send("POST", `/api/contracts/${state.selected}/pallets`, { positions });
+        clear();
+        await Promise.all([loadDetail(), loadList()]);
+      } else if (action === "save") {
+        const move = confirmMove(d, editing, positions);
+        if (move === null) return;
+        await send("PUT", `/api/contracts/${state.selected}/pallets/${editing.id}`, { positions, move });
         clear();
         await Promise.all([loadDetail(), loadList()]);
       } else {
@@ -365,39 +391,62 @@ function palletTool(d) {
   };
   const reset = el("button", { type: "button", class: "link-button", text: "Felder leeren" });
   reset.addEventListener("click", () => {
-    clear();
+    state.draft = Array(PALLET_FIELDS).fill("");
     for (const f of fields) f.value = "";
     msg.textContent = "";
     fields[0].focus();
   });
+  const cancel = el("button", { type: "button", class: "btn", text: "Abbrechen", title: "Bearbeiten beenden, die Palette bleibt wie sie war (Esc)" });
+  cancel.addEventListener("click", stopEditing);
+  const buttons = editing
+    ? [button("Palette speichern", "save", "btn primary", "Geänderte Positionen der Palette speichern (Enter)"), cancel, reset]
+    : [
+        button("Als Palette", "pallet", "btn primary", "Positionen als Palette der Mehrfachspannung zusammenfassen"),
+        button("Sp. 2 gelaufen", "done", "btn", "Spannung 2 dieser Positionen von Hand als gelaufen markieren"),
+        button("zurücknehmen", "undo", "link-button", "Markierung Spannung 2 von Hand zurücknehmen"),
+        reset,
+      ];
   return el(
     "div",
-    { class: "lohn-s2" },
+    { class: `lohn-s2${editing ? " editing" : ""}` },
     el(
       "div",
       { class: "lohn-s2-head" },
-      el("strong", { text: "Spannung 2 · Mehrfachspannung" }),
+      el("strong", { text: editing ? `Palette ${editing.label} bearbeiten` : "Spannung 2 · Mehrfachspannung" }),
       el("span", {
         class: "muted",
-        text: "Bis zu 10 Positionen einer Palette eintragen, Lücken erlaubt (z. B. 6496, 6497, 6499). „Als Palette“: Das Programm …-02-… einer dieser Positionen zählt für alle, seine Laufzeit wird gleichmäßig verteilt.",
+        text: editing
+          ? "Positionen tauschen, dazunehmen oder herausnehmen (2 bis 10). Eine Position von einer anderen Palette wird nach Rückfrage von dort herübergeholt."
+          : "Bis zu 10 Positionen einer Palette eintragen, Lücken erlaubt (z. B. 6496, 6497, 6499). „Als Palette“: Das Programm …-02-… einer dieser Positionen zählt für alle, seine Laufzeit wird gleichmäßig verteilt. Eine Palette unten anklicken, um sie zu bearbeiten.",
       }),
     ),
-    el(
-      "div",
-      { class: "lohn-s2-row" },
-      el("div", { class: "lohn-s2-fields" }, ...fields),
-      button("Als Palette", "pallet", "btn primary", "Positionen als Palette der Mehrfachspannung zusammenfassen"),
-      button("Sp. 2 gelaufen", "done", "btn", "Spannung 2 dieser Positionen von Hand als gelaufen markieren"),
-      button("zurücknehmen", "undo", "link-button", "Markierung Spannung 2 von Hand zurücknehmen"),
-      reset,
-      msg,
-    ),
-    palletList(d),
+    el("div", { class: "lohn-s2-row" }, el("div", { class: "lohn-s2-fields" }, ...fields), ...buttons, msg),
+    palletList(d, (p) => {
+      state.editPallet = p.id;
+      state.draft = Array.from({ length: PALLET_FIELDS }, (_, i) => p.positions[i] ?? "");
+      renderDetail();
+      document.querySelector(".lohn-s2-fields input")?.focus();
+    }),
   );
 }
 
+/** Rückfrage, wenn die bearbeitete Palette Positionen einer anderen Palette bekommt: ``true`` = herüberholen,
+ *  ``false`` = nichts zu holen, ``null`` = abgebrochen. */
+function confirmMove(d, editing, positions) {
+  const lines = [];
+  for (const other of d.pallets ?? []) {
+    if (other.id === editing.id) continue;
+    const taken = positions.filter((k) => other.positions.includes(k));
+    if (!taken.length) continue;
+    const rest = other.positions.length - taken.length;
+    lines.push(`• ${taken.join(", ")} von Palette ${other.label}${rest < 2 ? ` – dort bleib${rest === 1 ? "t nur 1 Position, die Palette wird aufgelöst" : "t keine Position, die Palette wird aufgelöst"}` : ` (dort bleiben ${rest})`}`);
+  }
+  if (!lines.length) return false;
+  return confirm(`Diese Positionen liegen schon auf einer anderen Palette und werden herübergeholt:\n\n${lines.join("\n")}\n\nFortfahren?`) ? true : null;
+}
+
 /** Paletten des Lohnauftrags mit Laufzeit der Spannung 2 und Anteil je Position; ✕ löst eine auf. */
-function palletList(d) {
+function palletList(d, onEdit) {
   if (!d.pallets?.length) return null;
   return el(
     "div",
@@ -405,7 +454,8 @@ function palletList(d) {
     el("span", { class: "lohn-plan-label", text: "Paletten (Spannung 2):" }),
     ...d.pallets.map((p) => {
       const remove = el("button", { type: "button", class: "lohn-chip-x", text: "✕", title: "Palette auflösen", "aria-label": `Palette ${p.label} auflösen` });
-      remove.addEventListener("click", async () => {
+      remove.addEventListener("click", async (e) => {
+        e.stopPropagation();
         if (!confirm(`Palette ${p.label} auflösen?\n\nDie Laufzeit der Spannung 2 steht dann wieder nur bei der Position mit dem Programm.`)) return;
         try {
           await send("DELETE", `/api/contracts/${state.selected}/pallets/${p.id}`);
@@ -417,13 +467,28 @@ function palletList(d) {
       const text = p.ran
         ? `${fmtDuration(p.running_s)} · je Position ${fmtDuration(p.share_running_s)} · ${p.parts} Durchgänge`
         : "Sp. 2 noch nicht gelaufen";
-      return el(
+      const info = p.ran ? `Programm: ${p.programs.join(", ")}${p.cycle_s ? `\nØ ${fmtDuration(p.cycle_s)} je Durchgang` : ""}` : `Läuft ein Programm …-02-… einer dieser Positionen, zählt es für alle ${p.size}.`;
+      const chip = el(
         "span",
-        { class: `lohn-chip${p.ran ? " ran" : ""}`, title: p.ran ? `Programm: ${p.programs.join(", ")}${p.cycle_s ? `\nØ ${fmtDuration(p.cycle_s)} je Durchgang` : ""}` : `Läuft ein Programm …-02-… einer dieser Positionen, zählt es für alle ${p.size}.` },
+        {
+          class: `lohn-chip${p.ran ? " ran" : ""}${p.id === state.editPallet ? " editing" : ""}`,
+          role: "button",
+          tabindex: "0",
+          title: `${info}\nKlicken zum Bearbeiten`,
+          "aria-label": `Palette ${p.label} bearbeiten`,
+        },
         el("strong", { text: p.label }),
         ` (${p.size}) · ${text}`,
         remove,
       );
+      chip.addEventListener("click", () => onEdit(p));
+      chip.addEventListener("keydown", (e) => {
+        if (e.target === chip && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onEdit(p);
+        }
+      });
+      return chip;
     }),
   );
 }
@@ -446,7 +511,7 @@ function renderDetail() {
   const c = detail.contract;
   const t = detail.totals;
   const max = Math.max(0, ...detail.positions.map((p) => p.running_s));
-  const rows = detail.positions.filter((p) => !state.onlyRun || started(p)).sort(SORTS[state.sort]);
+  const rows = detail.positions.filter(SHOWS[state.show].test).sort(SORTS[state.sort]);
   const perPart = detail.positions.filter((p) => p.part_complete);
 
   const edit = el("button", { type: "button", class: "btn", text: "Bearbeiten" });
@@ -462,10 +527,16 @@ function renderDetail() {
     renderList();
   });
 
-  const only = el("input", { type: "checkbox" });
-  only.checked = state.onlyRun;
-  only.addEventListener("change", () => {
-    state.onlyRun = only.checked;
+  const show = el(
+    "select",
+    { "aria-label": "Positionen anzeigen" },
+    ...Object.entries(SHOWS).map(([value, s]) =>
+      el("option", { value, text: `${s.label} (${detail.positions.filter(s.test).length})` }),
+    ),
+  );
+  show.value = state.show;
+  show.addEventListener("change", () => {
+    state.show = show.value;
     renderDetail();
   });
   const sort = el(
@@ -492,6 +563,7 @@ function renderDetail() {
     el(
       "tbody",
       {},
+      rows.length ? null : el("tr", {}, el("td", { colspan: String(head.length), class: "muted", text: "Keine Positionen in dieser Auswahl." })),
       ...rows.map((p) => {
         const share = t.running_s ? p.running_s / t.running_s : 0;
         const tr = el(
@@ -591,7 +663,7 @@ function renderDetail() {
     el(
       "div",
       { class: "lohn-tools" },
-      el("label", { class: "lohn-check" }, only, " nur angefangene Positionen"),
+      el("label", { class: "lohn-check" }, "Anzeigen:", show),
       sort,
     ),
     palletTool(detail),
