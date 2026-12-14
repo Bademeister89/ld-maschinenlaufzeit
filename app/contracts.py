@@ -135,9 +135,15 @@ def positions(contract: dict[str, Any]) -> list[str]:
     return [str(n) for n in range(contract["first_pos"], contract["last_pos"] + 1)]
 
 
+def is_position(order_key: str) -> bool:
+    """Lohnfertigung? Jede vierstellige Nummer ist eine NLC-Position, alles darüber ein eigener Artikel
+    (darum zeigt die Artikelliste vierstellige Nummern nicht)."""
+    return order_key.isdigit() and len(order_key) == 4
+
+
 def contract_of(db: Database, order_key: str) -> dict[str, Any] | None:
     """Lohnauftrag, zu dem ein Auftrag (eine NLC-Position) gehört."""
-    if not (order_key.isdigit() and len(order_key) == 4):
+    if not is_position(order_key):
         return None
     number = int(order_key)
     return next((c for c in db.contract_orders() if c["first_pos"] <= number <= c["last_pos"]), None)

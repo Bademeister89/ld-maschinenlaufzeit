@@ -736,7 +736,7 @@ async function save(e) {
 
 async function remove() {
   if (!editing) return;
-  if (!confirm(`Lohnauftrag ${editing.number} löschen?\n\nDie Positionen ${editing.first_pos} bis ${editing.last_pos} und ihre Laufzeiten bleiben als Artikel erhalten.`)) return;
+  if (!confirm(`Lohnauftrag ${editing.number} löschen?\n\nDie Positionen ${editing.first_pos} bis ${editing.last_pos} und ihre Laufzeiten bleiben erhalten.`)) return;
   try {
     await send("DELETE", `/api/contracts/${editing.id}`);
     $("editor").close();

@@ -29,7 +29,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import orders, planning
+from . import contracts, orders, planning
 from .db import Database
 from .nc_program import call_name
 
@@ -343,9 +343,14 @@ def _change_info(row: dict[str, Any] | None) -> dict[str, Any] | None:
 
 def list_articles(db: Database, tz: ZoneInfo, status: str = "all", order_key: str | None = None) -> list[dict[str, Any]]:
     """Alle Artikel mit Rohling, Kosten, Preisen und Produktionsdaten (je Auftrag einmal ausgewertet);
-    mit ``order_key`` nur die Artikel dieses Auftrags (Artikel-Fenster)."""
+    mit ``order_key`` nur die Artikel dieses Auftrags (Artikel-Fenster). Die Liste lässt die Lohnfertigung
+    aus (vierstellige Nummern) – sie steht nur im Reiter Lohnfertigung; ihr Artikel-Fenster gibt es weiter."""
     sync(db)
-    order_rows = {o["key"]: o for o in db.orders(status) if order_key is None or o["key"] == order_key}
+    order_rows = {
+        o["key"]: o
+        for o in db.orders(status)
+        if (o["key"] == order_key if order_key is not None else not contracts.is_position(o["key"]))
+    }
     materials = {m["id"]: m for m in db.materials()}
     machines = db.machines(include_removed=True)
     changes = db.latest_changes()

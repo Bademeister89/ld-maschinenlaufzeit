@@ -10,6 +10,15 @@ Alle Versionen von LD-Machine-Viewer, die neueste oben. Die Versionsnummer folgt
 Die laufende Version steht in der Oberfläche oben neben dem Namen und im Tab Konfiguration.
 Dort ist auch dieses Protokoll zu sehen.
 
+## [1.39.2] – 2026-12-14
+
+### Behoben
+- **Artikel:** Lohnfertigungsteile stehen nicht mehr in der Artikelliste. Die Regel: Jede
+  vierstellige Nummer (z. B. 6496) ist Lohnfertigung und steht nur noch im Reiter Lohnfertigung,
+  alles darüber (z. B. 21055) ist ein Artikel. Auch der Excel-Export der Artikel lässt die
+  vierstelligen Nummern aus. Ein Klick auf die Position im Lohnauftrag öffnet weiterhin ihr
+  Artikel-Fenster mit Laufzeiten und Notiz.
+
 ## [1.39.1] – 2026-12-04
 
 ### Behoben

@@ -59,6 +59,29 @@ def test_programs_of_the_positions_count_to_the_contract(client):
     assert client.app.state.ctx.db.order("6496") is not None
 
 
+def test_contract_positions_are_not_in_the_article_list(client):
+    col = client.app.state.ctx.collectors["m1"]
+    t = run_part(col, 1000, "TNC:\\LOHN\\26-6496-01-01.H", 600)
+    t = run_part(col, t + 10, "TNC:\\LOHN\\26-6539-01-01.H", 300)  # in keinem Lohnauftrag
+    run_part(col, t + 10, "TNC:\\X\\26-21055-01-01.H", 300)  # eigener Auftrag
+
+    def listed():
+        return {a["key"] for a in client.get("/api/articles").json()["articles"]}
+
+    # vierstellig = Lohnfertigung, auch ohne Lohnauftrag
+    assert listed() == {"21055"}
+    cid = client.post("/api/contracts", json=HINTEREGGER).json()["id"]
+    assert listed() == {"21055"}
+    # Excel-Export zeigt sie ebenfalls nicht; das Artikel-Fenster der Position gibt es weiter
+    r = client.post("/api/articles/export.xlsx", json={"keys": ["6496"]})
+    assert r.status_code == 404
+    assert client.get("/api/articles/6496").json()["article"]["key"] == "6496"
+    assert client.put("/api/articles/6496", json={"note": "Lohn"}).json()["note"] == "Lohn"
+
+    assert client.delete(f"/api/contracts/{cid}").status_code == 204
+    assert listed() == {"21055"}
+
+
 def test_validation_and_overlap(client):
     assert client.post("/api/contracts", json=HINTEREGGER).status_code == 201
     bad = [
